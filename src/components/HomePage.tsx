@@ -18,7 +18,7 @@ function firstName(meta: Record<string, unknown> | undefined): string {
 function Greeting({ firstName }: { firstName: string }) {
   return (
     <div className="pt-10">
-      <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+      <h1 className="heading-page text-foreground">
         {firstName ? `Hello, ${firstName}` : 'Hello'} <span aria-hidden>👋</span>
       </h1>
       <p className="mt-1 text-sm text-muted-foreground">Here is your latest AI visibility and SEO trend</p>
