@@ -14,8 +14,10 @@ Both paths need accounts at the same services, made before pressing the button:
 | Upstash | A Redis database | REST URL and REST token |
 | Inngest | An app (sign up, the free tier works) | Event key and signing key |
 
-Plus one random value, `VISITOR_HASH_SECRET` (`openssl rand -hex 32`). Everything else in
-`.env.example` is optional and can be added later; its comments say which feature each one turns on.
+Plus one random value, `VISITOR_HASH_SECRET` (`openssl rand -hex 32`), and `BRIGHTDATA_API_KEY`
+(`brightdata-setup.md`). The app starts without the Bright Data key, but AI Visibility collects no
+answers until it is set, so both buttons ask for it up front. Everything else in `.env.example` is
+optional and can be added later; its comments say which feature each one turns on.
 
 ## The analytics schema (both paths)
 
@@ -63,8 +65,9 @@ After the first deploy:
 4. **Check it.** Settings, Install, Status shows whether every service answers and which optional
    features are still off, naming the variables they need. It also has the optional sign-up for
    release and security emails (`telemetry.md`).
-5. **Data and Google.** Add a Bright Data key so prompts collect answers (`brightdata-setup.md`), and
-   a Google OAuth client for Google sign-in, Search Console and GA4 (`google-setup.md`).
+5. **Google.** Add a Google OAuth client for Google sign-in, Search Console and GA4
+   (`google-setup.md`). The Bright Data key was asked for by the button; if it was left out, add it
+   and redeploy (`brightdata-setup.md`).
 
 ## Cloudflare
 
@@ -95,6 +98,7 @@ What runs differently on Workers (saved results are off) is in `cloudflare.md`.
 
 - `src/lib/__tests__/deploy-buttons.test.ts` checks that `.dev.vars.example`, the `cloudflare.bindings`
   descriptions and the Vercel button's `env` list in `README.md` ask for exactly what `src/lib/env.ts`
-  requires. A new required variable fails it until all three name it.
+  requires, plus its `RECOMMENDED` list (the Bright Data key). A new required variable fails it until
+  all three name it.
 - The Supabase CLI version is pinned in `scripts/db/migrate-on-deploy.mjs` and in the Docker guide;
   bump both together.

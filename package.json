@@ -250,6 +250,9 @@
       },
       "VISITOR_HASH_SECRET": {
         "description": "32 or more random characters, e.g. from `openssl rand -hex 32`. Keys the hash stored instead of a visitor's IP."
+      },
+      "BRIGHTDATA_API_KEY": {
+        "description": "Bright Data API key (Account settings, API keys). Collects the AI answers for your prompts; without it AI Visibility stays empty. See [Bright Data setup](https://github.com/orchly-ai/orchly/blob/main/docs/platform/brightdata-setup.md)."
       }
     }
   }
