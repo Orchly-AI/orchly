@@ -247,7 +247,7 @@ export function AIVisibilitySection({ children }: { children?: React.ReactNode }
           the remaining height; the tabs keep plain block flow. */}
       <div className={`flex-1 min-w-0${showFirstRun ? ' flex flex-col' : ''}`}>
         {showFirstRun ? (
-          <FirstRunState failed={firstRunFailed} />
+          <FirstRunState failed={firstRunFailed} workspaceId={workspaceId} workspaceSlug={workspaceSlug} />
         ) : (
         <>
         {tab === 'overview' && (
