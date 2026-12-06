@@ -19,7 +19,7 @@ interface WorkspaceState {
   _loadingPromise: Promise<void> | null; // Dedup guard
   setCurrentWorkspace: (workspace: Workspace | null) => void;
   /** Apply a saved change to the loaded workspace, so the sidebar and switcher show it at once. */
-  patchWorkspace: (id: string, patch: Partial<Pick<Workspace, 'name' | 'avatar_url'>>) => void;
+  patchWorkspace: (id: string, patch: Partial<Pick<Workspace, 'name' | 'slug' | 'avatar_url'>>) => void;
   loadWorkspaces: () => Promise<void>;
   loadMembers: (workspaceId: string) => Promise<void>;
 }

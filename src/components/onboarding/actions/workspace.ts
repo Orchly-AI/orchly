@@ -11,6 +11,7 @@ import {
 } from '../data';
 import { createWorkspaceAsAdmin } from '@/lib/workspace/create';
 import posthog from 'posthog-js';
+import { useWorkspaceStore } from '@/stores/workspace-store';
 
 type Persistence = ReturnType<typeof createPersistenceActions>;
 
@@ -163,6 +164,9 @@ export function createWorkspaceActions(
         const renamedWs = await renameWorkspace(ensured.id, { name: data.companyName });
         if (renamedWs) workspace = renamedWs;
       }
+      // The loaded list keeps the old slug otherwise (loading again is a no-op once loaded), and
+      // finishing onboarding would open that dead address.
+      useWorkspaceStore.getState().patchWorkspace(workspace.id, { name: data.companyName, slug: workspace.slug });
 
       // Brand profile: brand name and website now (market and language are their own step). Upsert
       // to co-exist with the empty shell created at signup.
