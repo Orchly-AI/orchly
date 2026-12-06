@@ -293,6 +293,8 @@ export function AIVisibilityChart({ data, allData, overallMetrics }: AIVisibilit
       metrics={defs}
       data={chartData}
       defaultSelected={['visibility']}
+      // Days with answers but only zeroes are drawn empty: the brand was asked about and not named.
+      empty={chartData.length ? 'Not mentioned in any AI answer in this period' : undefined}
       axes={[
         { id: 'pct', format: 'percent', domain: [0, niceMax] },
         { id: 'rank', format: 'position', reversed: true, domain: [0, 'auto'] },

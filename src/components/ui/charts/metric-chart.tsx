@@ -177,7 +177,9 @@ export function MetricChart<T extends object>({
           axes={axes}
           height={height}
           loading={loading}
-          empty={data.length === 0 ? empty : 'No metric selected'}
+          // Rows whose selected series are all zero are also drawn empty (TimeSeriesChart), and that is
+          // the caller's "no data" news, not a missing selection.
+          empty={series.length === 0 ? 'No metric selected' : empty}
           tooltipExtra={tooltipExtra}
           tooltipLabel={tooltipLabel}
           label={`${series.map((s) => s.label).join(', ')} over time`}
