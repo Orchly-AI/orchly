@@ -4,6 +4,7 @@ Short, current docs for people and agents working on Orchly. Start with `docs/ar
 
 ## Start here
 - [architecture.md](architecture.md): the pieces, how a request flows, where data lives, rules that hold everywhere.
+- [development.md](development.md): repo map, local setup, environment, scripts and CI gates.
 
 ## Features (`docs/features/`)
 
