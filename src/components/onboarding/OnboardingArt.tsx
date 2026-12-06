@@ -3,7 +3,7 @@
 /**
  * The picture beside every onboarding step: what the person's answers are building, drawn from what
  * they entered. Each step has its own drawing, made from the app's own primitives and tokens on the
- * `sweep` canvas, so there is no image to ship; adding a step is one entry in ART. Presentational:
+ * `sweep` surface, so there is no image to ship; adding a step is one entry in ART. Presentational:
  * it never fetches or writes, and every field is optional (a placeholder stands in until it exists).
  */
 
@@ -538,24 +538,30 @@ const ART: Record<string, (ctx: OnboardingArtContext) => React.ReactNode> = {
 
 // panel
 
+/*
+ * The tone behind each step, so moving through the flow changes colour the way the website's sections
+ * do: rose (the brand) first, then sun and lilac, with no two neighbours alike in either edition's
+ * order. A step missing here gets lilac.
+ */
+const TONE: Record<string, 'lilac' | 'sun' | 'rose'> = {
+  brand_website: 'rose',
+  market_language: 'sun',
+  discovery: 'rose',
+  topics: 'lilac',
+  competitors: 'sun',
+  subscribe: 'rose',
+};
+
 export function OnboardingArt({ stepKey, ctx }: { stepKey: string; ctx: OnboardingArtContext }) {
   return (
     /*
-     * The app's own Sweep on white: the same background the integration pages and drawers wear,
-     * which is where this gradient is already established as the brand moment.
-     *
-     * Flipped vertically, and that is the only way to aim it. Sweep paints its corner at the
-     * bottom right, positioned in brand.css, with only its mask exposed as a variable; overriding
-     * that moves the mask and not the paint. The workspace step's mock sits on the bottom edge and
-     * covers that corner entirely, so the corner has to come to the top instead. scaleY(-1) on a
-     * layer of its own does it: the gradient turns over, and the art, which is a sibling rather
-     * than a child, stays the right way up. The grain is noise, so mirroring it costs nothing.
+     * The app's own Sweep: one of the website's tones with its grain and the grid fading out from
+     * the top-right corner, the same brand surface the sign-in panel and integration pages wear.
+     * The grid sits top right, away from the workspace step's mock on the bottom edge. The art is a
+     * sibling of the surface, not a child, so it lies over the whole panel.
      */
     <div className="relative size-full overflow-hidden bg-background" aria-hidden>
-      {/* An inline transform, not `-scale-y-100`: that utility compiles to nothing here (the
-          computed transform came back `none`), and a flip that silently does not happen is worse
-          than an explicit one. */}
-      <Sweep strength={0.5} echo={0.5} className="absolute inset-0" style={{ transform: 'scaleY(-1)' }} />
+      <Sweep color={TONE[stepKey] ?? 'lilac'} strength={0.6} className="absolute inset-0" />
       {ART[stepKey]?.(ctx)}
     </div>
   );

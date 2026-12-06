@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils'
 import { Sweep } from '@/components/ui/sweep'
 
 /*
- * The brand illustration: the sweep background with a few prompts on it, drawn the way the agent's
+ * The brand illustration: the sweep surface (tone, grain, fading grid) with a few prompts on it, drawn the way the agent's
  * composer shows them (an app chip, then the ask). Used at the top of pages and drawers that
  * connect Orchly to something, to show what the connection makes possible in one glance. One per
  * page at most.
@@ -83,7 +83,7 @@ export function ProfileBanner({
   const facts = (meta ?? []).filter((m) => m != null && m !== false && m !== '')
   return (
     <section className={cn('overflow-hidden rounded-2xl border border-input bg-card', className)}>
-      <Sweep strength={0.6} echo={0.5} className="h-28" />
+      <Sweep strength={0.6} className="h-28" />
       <div className="flex flex-wrap items-end gap-x-5 gap-y-3 px-card pb-card">
         <span className="relative -mt-10 flex size-20 shrink-0 items-center justify-center rounded-2xl border border-input bg-background shadow-control">
           {logo ? (

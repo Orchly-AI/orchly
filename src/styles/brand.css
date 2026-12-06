@@ -1,5 +1,5 @@
 /*
- * Brand expressions: the pink-to-blue gradient, the marketing "sweep" background, and (at the end
+ * Brand expressions: the pink-to-blue gradient, the website's "sweep" surface, and (at the end
  * of this file) the raised button material that every primary and destructive Button wears.
  *
  * The gradients are for rare brand moments, never for everyday UI. Nothing here
@@ -17,7 +17,8 @@
  *                           in and out and rotated without the element underneath changing at all
  *   animate-border-spin     add to border-gradient-brand or overlay-gradient-brand to rotate the
  *                           gradient round the edge
- *   sweep / sweep-dark      the airbrushed corner background (use <Sweep> in ui/sweep.tsx)
+ *   sweep (+ -rose/-lilac/-sun/-dark)  the website's tone, grain and fading grid (use <Sweep>
+ *                           in ui/sweep.tsx)
  */
 
 @utility bg-gradient-brand {
@@ -117,40 +118,38 @@
 }
 
 /*
- * The sweep, from the marketing site. A ::before layer paints pink and blue streaks and a bright
- * core, masked three ways: a noise tile (the airbrushed grain), a corner shape (keeps the top and
- * centre clean for text) and two slanted strokes (a faint echo bottom left).
+ * The sweep: the brand surface from orchly.ai. A flat tone with a soft grain, and a faint square
+ * grid (a few cells filled) that fades out from the top-right corner. Straight and precise, never
+ * airbrushed: no gradients of colour, just the one tone.
+ *
+ *   sweep                 the surface, rose by default
+ *   sweep-rose / sweep-lilac / sweep-sun   the tone (the website's three)
+ *   sweep-dark            on black (with `sweep`)
  *
  * Tune it with variables on the element:
- *   --sweep-str    streak strength, 0 hides them (0.6 is the softer card version)
- *   --sweep-echo   strength of the bottom-left echo
- *   --sweep-a/-b   the lead colour and the accent streak
- *   --sweep-grain  texture size, bigger is coarser
+ *   --sweep-tone / --sweep-line   the fill and the grid's colour
+ *   --sweep-str    grid strength, 0 hides it (0.6 is the softer card version)
+ *   --sweep-veil   how much tone covers the grain: higher is smoother
+ *   --sweep-fade   where the grid fades out (a mask gradient)
+ *
+ * The grain (/patterns/grain.png) and grid (/patterns/mesh.svg) are the website's own files.
  */
-:root {
-  --sweep-noise: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1.1 0 0 0 .22'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
-  --sweep-echo-shape: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'><filter id='b' x='-50%' y='-50%' width='200%' height='200%'><feGaussianBlur stdDeviation='1.6'/></filter><g filter='url(%23b)' fill='white'><ellipse cx='7' cy='92' rx='2.6' ry='20' transform='rotate(24 7 92)' opacity='.9'/><ellipse cx='14' cy='98' rx='1.5' ry='13' transform='rotate(24 14 98)' opacity='.6'/></g></svg>");
-}
-
 @utility sweep {
-  --sweep-a: var(--brand);
-  --sweep-b: var(--brand-blue);
-  --sweep-str: 1;
-  --sweep-echo: 1;
-  --sweep-ground: var(--background);
-  --sweep-grain: 220px;
-  --sweep-area: radial-gradient(48% 125% at 100% 100%, #000 35%, rgb(0 0 0 / 0.55) 62%, transparent 88%);
-  --sweep-paint:
-    radial-gradient(9% 42% at 95% 72%, color-mix(in oklab, var(--sweep-a) calc(var(--sweep-str) * 100%), transparent) 0%, color-mix(in oklab, var(--sweep-a) calc(var(--sweep-str) * 50%), transparent) 45%, transparent 80%),
-    linear-gradient(90deg, transparent 66%, color-mix(in oklab, var(--sweep-a) calc(var(--sweep-str) * 45%), transparent) 71%, transparent 75%),
-    linear-gradient(90deg, transparent 75%, color-mix(in oklab, var(--sweep-b) calc(var(--sweep-str) * 55%), transparent) 79%, transparent 83%),
-    linear-gradient(90deg, transparent 83%, color-mix(in oklab, var(--sweep-a) calc(var(--sweep-str) * 95%), transparent) 90%, transparent 96%),
-    linear-gradient(90deg, transparent 95%, color-mix(in oklab, var(--sweep-a) calc(var(--sweep-str) * 60%), transparent) 100%),
-    radial-gradient(30% 60% at 0% 88%, color-mix(in oklab, var(--sweep-a) calc(var(--sweep-echo) * 55%), transparent) 0%, transparent 85%);
+  /* Defaults are fallbacks in var(), never declarations here: Tailwind emits this utility after
+     sweep-lilac / sweep-sun / sweep-dark, so a default declared on it would override the tone class
+     on the same element and every surface would come out rose. Each local --_ resolves the setting
+     once, from the tone class or the element's style if one gave it, or from the default. */
+  --_tone: var(--sweep-tone, var(--sweep-rose));
+  --_veil: var(--sweep-veil, 70%);
   position: relative;
   overflow: hidden;
   isolation: isolate;
-  background-color: var(--sweep-ground);
+  background-color: var(--_tone);
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--_tone) var(--_veil), transparent), color-mix(in srgb, var(--_tone) var(--_veil), transparent)),
+    url('/patterns/grain.png');
+  background-size: auto, 140px 140px;
+  background-blend-mode: normal, soft-light;
 
   &::before {
     content: '';
@@ -158,34 +157,50 @@
     inset: 0;
     z-index: 0;
     pointer-events: none;
-    background-image: var(--sweep-paint);
-    -webkit-mask-image: var(--sweep-noise), var(--sweep-area), var(--sweep-echo-shape);
-    mask-image: var(--sweep-noise), var(--sweep-area), var(--sweep-echo-shape);
-    -webkit-mask-size: var(--sweep-grain) var(--sweep-grain), 100% 100%, 100% 100%;
-    mask-size: var(--sweep-grain) var(--sweep-grain), 100% 100%, 100% 100%;
-    -webkit-mask-repeat: repeat, no-repeat, no-repeat;
-    mask-repeat: repeat, no-repeat, no-repeat;
-    -webkit-mask-composite: source-in, source-over, source-over;
-    mask-composite: intersect, add, add;
+    background: var(--sweep-line, var(--sweep-rose-line));
+    opacity: min(var(--sweep-str, 1), 1);
+    -webkit-mask: url('/patterns/mesh.svg') top right / cover no-repeat, var(--sweep-fade, linear-gradient(to bottom left, #000 25%, transparent 90%));
+    -webkit-mask-composite: source-in;
+    mask: url('/patterns/mesh.svg') top right / cover no-repeat, var(--sweep-fade, linear-gradient(to bottom left, #000 25%, transparent 90%));
+    mask-composite: intersect;
   }
 
   & > * {
     position: relative;
     z-index: 1;
   }
-
-  /* Phones: keep the sweep low in the corner, out from behind the copy. */
-  @media (max-width: 640px) {
-    --sweep-area: radial-gradient(75% 45% at 100% 100%, #000 25%, rgb(0 0 0 / 0.5) 55%, transparent 85%);
-  }
 }
 
-/* On black: pink pulled toward violet and dimmed so black stays dominant. Use with `sweep`. */
+/* The website's tones: a light fill and the deeper line its grid is drawn in. */
+:root {
+  --sweep-rose: #ffb3e4;
+  --sweep-rose-line: #f98fd3;
+  --sweep-lilac: #bcb6f5;
+  --sweep-lilac-line: #a39bf0;
+  --sweep-sun: #ffd35c;
+  --sweep-sun-line: #f4bb22;
+}
+
+@utility sweep-rose {
+  --sweep-tone: var(--sweep-rose);
+  --sweep-line: var(--sweep-rose-line);
+}
+
+@utility sweep-lilac {
+  --sweep-tone: var(--sweep-lilac);
+  --sweep-line: var(--sweep-lilac-line);
+}
+
+@utility sweep-sun {
+  --sweep-tone: var(--sweep-sun);
+  --sweep-line: var(--sweep-sun-line);
+}
+
+/* On black: the grid in a dim grey so black stays dominant. Use with `sweep`. */
 @utility sweep-dark {
-  --sweep-ground: var(--inverse);
-  --sweep-a: color-mix(in oklab, var(--brand) 70%, var(--brand-blue));
-  --sweep-str: 0.42;
-  --sweep-echo: 0.55;
+  --sweep-tone: var(--inverse);
+  --sweep-line: #3a3a3a;
+  --sweep-veil: 85%;
   color: var(--inverse-foreground);
 }
 
@@ -304,25 +319,20 @@
 }
 
 /*
- * The plan card's sweep, shown only while a card is pointed at or focused: the brand in the corner
- * of the one card under the cursor, never on a page of them at rest (Skills, Agents, grid templates).
+ * The sweep, shown only while a card is pointed at or focused: the brand surface in the corner of
+ * the one card under the cursor, never on a page of them at rest (Skills, Agents, grid templates).
+ * A light rose tint with the grid fading in from the top-right corner; no grain, so the card's text
+ * stays crisp.
  *
  * Painted beneath the card's content rather than over it: `isolation` makes the card its own
  * stacking context and the wash sits at z-index -1 inside it, above the card's own background and
  * below everything else. Unlike `sweep` it leaves the children's positioning alone, so a card whose
  * whole surface is an absolutely placed link still works.
  */
+/* The grid at a fixed size (840px across, so a 28px cell) rather than `cover`: scaled to a card, the
+   1200-wide pattern shrank to 9px cells and read as noise. Softer than the surface's grid, since it
+   sits behind text the person is reading. */
 @utility sweep-hover {
-  --sweep-a: var(--brand);
-  --sweep-b: var(--brand-blue);
-  --sweep-str: 0.38;
-  --sweep-grain: 220px;
-  --sweep-area: radial-gradient(60% 120% at 100% 100%, #000 30%, rgb(0 0 0 / 0.5) 60%, transparent 90%);
-  --sweep-paint:
-    radial-gradient(12% 46% at 94% 74%, color-mix(in oklab, var(--sweep-a) calc(var(--sweep-str) * 100%), transparent) 0%, color-mix(in oklab, var(--sweep-a) calc(var(--sweep-str) * 50%), transparent) 45%, transparent 80%),
-    linear-gradient(90deg, transparent 64%, color-mix(in oklab, var(--sweep-a) calc(var(--sweep-str) * 45%), transparent) 70%, transparent 75%),
-    linear-gradient(90deg, transparent 74%, color-mix(in oklab, var(--sweep-b) calc(var(--sweep-str) * 55%), transparent) 79%, transparent 84%),
-    linear-gradient(90deg, transparent 83%, color-mix(in oklab, var(--sweep-a) calc(var(--sweep-str) * 95%), transparent) 90%, transparent 97%);
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -333,14 +343,10 @@
     inset: 0;
     z-index: -1;
     pointer-events: none;
-    background-image: var(--sweep-paint);
-    -webkit-mask-image: var(--sweep-noise), var(--sweep-area);
-    mask-image: var(--sweep-noise), var(--sweep-area);
-    -webkit-mask-size: var(--sweep-grain) var(--sweep-grain), 100% 100%;
-    mask-size: var(--sweep-grain) var(--sweep-grain), 100% 100%;
-    -webkit-mask-repeat: repeat, no-repeat;
-    mask-repeat: repeat, no-repeat;
+    background: var(--sweep-rose-line);
+    -webkit-mask: url('/patterns/mesh.svg') top right / 840px auto no-repeat, linear-gradient(to bottom left, rgb(0 0 0 / 0.45) 0%, transparent 65%);
     -webkit-mask-composite: source-in;
+    mask: url('/patterns/mesh.svg') top right / 840px auto no-repeat, linear-gradient(to bottom left, rgb(0 0 0 / 0.45) 0%, transparent 65%);
     mask-composite: intersect;
     opacity: 0;
     transition: opacity 200ms ease-out;
@@ -357,4 +363,18 @@
       transition: none;
     }
   }
+}
+
+/* The shape icons' three tones (<ShapeIcon>): light shape, deeper shape, ink detail. The website's
+   .bi colours, a touch richer than the surface tones so they hold up at icon size. */
+:root {
+  --shape-lilac-a: #cfc9fb;
+  --shape-lilac-b: #9a8ff5;
+  --shape-lilac-c: #5b4bd8;
+  --shape-rose-a: #ffc4e8;
+  --shape-rose-b: #f774bb;
+  --shape-rose-c: #c4207f;
+  --shape-sun-a: #ffe08a;
+  --shape-sun-b: #f7bc2a;
+  --shape-sun-c: #b97400;
 }
