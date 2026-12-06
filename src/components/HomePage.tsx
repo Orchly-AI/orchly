@@ -21,7 +21,7 @@ function Greeting({ firstName }: { firstName: string }) {
       <h1 className="text-2xl font-semibold tracking-tight text-foreground">
         {firstName ? `Hello, ${firstName}` : 'Hello'} <span aria-hidden>👋</span>
       </h1>
-      <p className="mt-1 text-sm text-muted-foreground">Welcome to your Orchly dashboard.</p>
+      <p className="mt-1 text-sm text-muted-foreground">Here is your latest AI visibility and SEO trend</p>
     </div>
   );
 }
