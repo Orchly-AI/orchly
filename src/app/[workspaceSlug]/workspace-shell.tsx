@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useEffect, useState } from 'react'
-import { useParams } from 'next/navigation'
+import { useParams, usePathname, useRouter } from 'next/navigation'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { useAuthStore } from '@/stores/auth-store'
 import { AppSidebar } from '@/components/layout/AppSidebar'
@@ -63,6 +63,8 @@ export function WorkspaceShellClient({ children, bootUser, bootWorkspaces, works
 
 function WorkspaceShell({ children }: { children: React.ReactNode }) {
   const params = useParams()
+  const pathname = usePathname()
+  const router = useRouter()
   const workspaceSlug = params?.workspaceSlug as string
   const { currentWorkspace, workspaces, loading: workspaceLoading, error: workspaceError, loadWorkspaces, setCurrentWorkspace } = useWorkspaceStore()
   const { user, loading: authLoading } = useAuthStore()
@@ -82,8 +84,14 @@ function WorkspaceShell({ children }: { children: React.ReactNode }) {
       if (workspace && workspace.id !== currentWorkspace?.id) {
         setCurrentWorkspace(workspace)
       }
+      // A slug the person has no workspace for (renamed, deleted, or someone else's) would leave every
+      // page waiting for a workspace that never comes: open the same page in one of theirs instead.
+      if (!workspace) {
+        const fallback = currentWorkspace ?? workspaces[0]
+        router.replace(`/${fallback.slug}${pathname.slice(workspaceSlug.length + 1)}`)
+      }
     }
-  }, [workspaceSlug, workspaces, currentWorkspace?.id, setCurrentWorkspace])
+  }, [workspaceSlug, workspaces, currentWorkspace, setCurrentWorkspace, router, pathname])
 
   // Auth loading
   if (authLoading) {
