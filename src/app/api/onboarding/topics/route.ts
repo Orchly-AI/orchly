@@ -7,6 +7,7 @@ import { invalidateWorkspaceContext } from '@/lib/workspace-context';
 import { log } from '@/lib/log';
 import { errorMessage } from '@/lib/errors';
 import { utcDay } from '@/lib/dates/utc';
+import { canRunPlatform } from '@/lib/entitlements/server';
 
 export const runtime = 'nodejs';
 
@@ -116,7 +117,9 @@ export const POST = route({
       }
 
       const today = utcDay();
-      const events = insertedPrompts.map((p) => ({
+      // Without the platform's key (a self-hosted install before Bright Data is set) the scan would
+      // only record failures; the orchestrator runs these prompts once the key is there.
+      const events = !canRunPlatform('chatgpt') ? [] : insertedPrompts.map((p) => ({
         name: 'ai-visibility/execute-single-v2' as const,
         data: {
           promptId: p.id,
@@ -134,7 +137,7 @@ export const POST = route({
         // prompt created moments ago has no attempt yet, so its first dispatch is `-a0`.
         id: `prompt-${p.id}-chatgpt-${today}-a0`,
       }));
-      await inngest.send(events);
+      if (events.length) await inngest.send(events);
     }
   } catch (e) {
     await wlog.error('onboarding/topics: first scans failed to start', e);

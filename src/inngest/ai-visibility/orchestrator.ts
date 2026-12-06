@@ -8,6 +8,7 @@ import { getSupabaseAdmin } from '@/lib/supabase/lazy-admin';
 import { canRunPlatform, entitledPlatforms } from '@/lib/entitlements/server';
 import { utcDay } from '@/lib/dates/utc';
 import { TRACKING } from './tracking-config';
+import { isCloud } from '@/lib/edition';
 
 export const promptTrackingOrchestrator = inngest.createFunction(
   {
@@ -54,6 +55,8 @@ export const promptTrackingOrchestrator = inngest.createFunction(
     });
 
     let totalScheduled = 0;
+    // Held locked until the run ends, so later pages do not claim them again, then released as due.
+    const waitingForSetup: string[] = [];
     let batchNumber = 1;
     const maxBatches = 20; // Safety: prevent infinite loops
 
@@ -88,6 +91,9 @@ export const promptTrackingOrchestrator = inngest.createFunction(
 
       const batch = await step.run(`create-events-batch-${batchNumber}`, async () => {
         const events: Array<{ name: string; id?: string; data: Record<string, unknown> }> = [];
+        // Prompts asking for a platform this install cannot reach yet (no Bright Data key): they stay
+        // due, so the first tick after the key is set runs them instead of the next day's.
+        const awaitingSetup: string[] = [];
         const today = utcDay(); // YYYY-MM-DD
         let skippedCount = 0;
 
@@ -185,6 +191,8 @@ export const promptTrackingOrchestrator = inngest.createFunction(
           const entitled = entitlementByWorkspace.get(prompt.workspace_id) ?? [];
           const requested: string[] = prompt.target_models || TRACKING.DEFAULT_MODELS;
           const models = requested.filter((m: string) => (!entitled.length || entitled.includes(m)) && canRunPlatform(m));
+          // Claude without an Anthropic-serving provider is the install's choice, not a key still to come.
+          if (!isCloud && requested.some((m: string) => m !== 'claude' && !canRunPlatform(m))) awaitingSetup.push(prompt.prompt_id);
           if (models.length < requested.length) {
             logger.info('Dropped platforms the workspace or install cannot run', {
               promptId: prompt.prompt_id,
@@ -261,10 +269,11 @@ export const promptTrackingOrchestrator = inngest.createFunction(
           });
         }
 
-        return { events };
+        return { events, awaitingSetup };
       });
 
-      const { events } = batch;
+      const { events, awaitingSetup } = batch;
+      waitingForSetup.push(...awaitingSetup);
 
       // Send events in batches to avoid overwhelming Inngest
       const EVENT_BATCH_SIZE = 100;
@@ -291,7 +300,9 @@ export const promptTrackingOrchestrator = inngest.createFunction(
        * and an unattended queue that grows forever is far worse than a missed platform-day.
        */
       await step.run(`release-claimed-batch-${batchNumber}`, async () => {
-        const claimedPromptIds = pageResult.map((p) => p.prompt_id);
+        const waiting = new Set(awaitingSetup);
+        const claimedPromptIds = pageResult.map((p) => p.prompt_id).filter((id) => !waiting.has(id));
+        if (!claimedPromptIds.length) return { released: 0 };
         const { data, error } = await getSupabaseAdmin().rpc('release_ai_prompt_locks', {
           p_prompt_ids: claimedPromptIds,
           p_success: true,
@@ -305,6 +316,23 @@ export const promptTrackingOrchestrator = inngest.createFunction(
       logger.info(`Scheduled ${events.length} executions from batch ${batchNumber}`);
 
       batchNumber++;
+    }
+
+    /*
+     * Prompts that asked for a platform this install cannot reach yet (no Bright Data key), released
+     * as not run: the lock clears and next_run_at stays due, so the first tick after the key is set
+     * runs them rather than the next day's. Orchly Cloud has every key and never gets here; on an
+     * install without one, each tick re-claims them for the price of a read, not a scrape.
+     */
+    if (waitingForSetup.length) {
+      await step.run('release-awaiting-setup', async () => {
+        const { error } = await getSupabaseAdmin().rpc('release_ai_prompt_locks', {
+          p_prompt_ids: waitingForSetup,
+          p_success: false,
+        });
+        if (error) throw new Error(`release_ai_prompt_locks failed for prompts awaiting setup: ${error.message}`);
+        return { released: waitingForSetup.length };
+      });
     }
 
     const elapsedTime = Date.now() - startTime;
