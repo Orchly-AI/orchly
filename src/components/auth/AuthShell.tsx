@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
 import { cn } from '@/lib/utils'
-import { AuthShowcase, ProductWindow } from './AuthShowcase'
+import { AuthShowcase } from './AuthShowcase'
 
 /*
  * The one shell for every signed-out page (sign in, sign up, password reset, email confirmation,
@@ -59,10 +59,15 @@ export function AuthShell({
 
   return (
     <div className="relative isolate flex min-h-svh w-full flex-col items-center justify-center overflow-hidden px-4 py-12">
-      {/* The product behind the card, softly blurred so its text does not pull focus from the form. */}
-      <div aria-hidden inert className="absolute inset-0 -z-10 blur-xs">
-        <ProductWindow className="size-full" />
-      </div>
+      {/* The product behind the card: a screenshot of AI Visibility, softly blurred so its text does
+          not pull focus from the form. Scaled past the viewport so the blur's soft rim falls
+          off-screen and the picture runs to every edge. */}
+      <img
+        src="/ai-visibility-dashboard.webp"
+        alt=""
+        aria-hidden
+        className="absolute inset-0 -z-10 size-full scale-105 object-cover object-top-left blur-xs"
+      />
       <div aria-hidden className="absolute inset-0 -z-10 bg-scrim" />
       {showcase ? (
         <Card variant="raised" className="grid w-full max-w-sm overflow-hidden lg:max-w-5xl lg:grid-cols-2">
