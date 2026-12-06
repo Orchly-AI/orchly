@@ -40,8 +40,10 @@ export interface HomeStat {
    * quote the number for something it does not mean.
    */
   hint: string;
-  /** Already formatted. Null means the source behind it is not connected yet. */
+  /** Already formatted. Null means the source behind it is not connected yet, or has no data yet. */
   value: string | null;
+  /** Shown in place of "Set it up" when the source is set up but has nothing to count yet. */
+  pending?: string;
   /** Percent change over the window. Undefined where the source has no comparison to make. */
   change?: number;
   href: string;
@@ -153,7 +155,7 @@ export function HomeStats({
             delta={stat.value === null
               // A bare verb ("Configure") says nothing about what happens next; this says it acts
               // on the cell it sits in, and the cell is the link.
-              ? <span className="text-xs font-medium text-interactive group-hover:underline">Set it up</span>
+              ? <span className="text-xs font-medium text-interactive group-hover:underline">{stat.pending ?? 'Set it up'}</span>
               : <Delta value={stat.change} suffix="%" decimals={1} showFlat />}
           />
         ))}

@@ -22,7 +22,10 @@ export interface AiKpis {
   visibilityChange: number;
   sentimentChange: number;
   positionChange: number;
+  /** The workspace tracks at least one prompt. */
   hasPrompts: boolean;
+  /** At least one answer was collected in the window, so `visibility` is a measurement and not a 0. */
+  hasAnswers: boolean;
 }
 
 /* Each loader takes a day count and compares it against the equally long window before it, so
@@ -51,7 +54,7 @@ export async function loadAiKpis(
   if (!ownBrandId) {
     const { count } = await admin
       .from('ai_prompts').select('id', { count: 'exact', head: true }).eq('workspace_id', workspaceId);
-    return { ...empty, hasPrompts: (count || 0) > 0 };
+    return { ...empty, hasPrompts: (count || 0) > 0, hasAnswers: false };
   }
 
   const now = new Date();
@@ -61,11 +64,17 @@ export async function loadAiKpis(
     prev_date_from: utcDay(new Date(now.getTime() - 2 * days * DAY)), prev_date_to: utcDay(new Date(now.getTime() - (days + 1) * DAY)),
     source_limit: 0,
   });
-  return aiKpisFromOverview(rows, empty);
+  const kpis = aiKpisFromOverview(rows, empty);
+  if (kpis.hasAnswers) return kpis;
+  // No answers yet (no collector key, or before the first run): whether prompts exist decides
+  // between "set it up" and "waiting for answers".
+  const { count } = await admin
+    .from('ai_prompts').select('id', { count: 'exact', head: true }).eq('workspace_id', workspaceId);
+  return { ...kpis, hasPrompts: (count || 0) > 0 };
 }
 
 /** Pure: the Home AI card from visibility_overview rows (own brand only). */
-export function aiKpisFromOverview(rows: Array<Record<string, unknown>>, empty: Omit<AiKpis, 'hasPrompts'>): AiKpis {
+export function aiKpisFromOverview(rows: Array<Record<string, unknown>>, empty: Omit<AiKpis, 'hasPrompts' | 'hasAnswers'>): AiKpis {
   const n = (v: unknown) => Number(v) || 0;
   const pct = (m: number, total: number) => Math.round((total > 0 ? Math.round((m / total) * 10_000) / 10_000 : 0) * 100);
   const total = n(rows.find((r) => r.section === 'exec_total')?.completed);
@@ -80,7 +89,9 @@ export function aiKpisFromOverview(rows: Array<Record<string, unknown>>, empty: 
     sentiment: n(own?.avg_sentiment),
     position: n(own?.avg_rank),
     visibilityChange: prevVisibility > 0 ? ((visibility - prevVisibility) / prevVisibility) * 100 : 0,
+    // Answers imply prompts; with none, loadAiKpis asks whether prompts exist.
     hasPrompts: total > 0,
+    hasAnswers: total > 0,
   };
 }
 

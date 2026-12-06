@@ -74,7 +74,9 @@ export function HomePage() {
             {
               label: 'AI visibility',
               hint: 'How often AI assistants mention your brand when they answer the prompts you track, across every engine you track.',
-              value: dashboardData?.ai ? `${dashboardData.ai.visibility ?? 0}%` : null,
+              // No answers collected is "not measured", not 0%.
+              value: dashboardData?.ai?.hasAnswers ? `${dashboardData.ai.visibility}%` : null,
+              pending: dashboardData?.ai?.hasPrompts ? 'No answers yet' : undefined,
               change: dashboardData?.ai?.visibilityChange,
               href: dashboardData?.ai?.hasPrompts
                 ? `/${workspaceSlug}/ai-visibility/overview`
