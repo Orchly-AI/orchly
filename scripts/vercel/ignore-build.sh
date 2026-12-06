@@ -7,12 +7,21 @@
 # A project that has never deployed has no previous commit to compare with, so it builds:
 # skipping there would leave a fresh install with no deployment at all.
 #
+# A redeploy of the commit already deployed builds too (see below).
+#
 # Vercel clones shallowly, so after a push of many commits the last deployed
 # one may not be in the clone. Without it there is nothing to compare, so build.
 previous="$VERCEL_GIT_PREVIOUS_SHA"
 
 if [ -z "$previous" ]; then
   echo "No earlier deployment to compare with; building."
+  exit 1
+fi
+
+# Redeploying the deployed commit is deliberate, usually to pick up changed environment variables
+# (the Status page tells self-hosters to redeploy after setting one), so it builds.
+if [ "$previous" = "$(git rev-parse HEAD)" ]; then
+  echo "Redeploying the same commit; building."
   exit 1
 fi
 
