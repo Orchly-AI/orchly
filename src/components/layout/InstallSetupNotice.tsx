@@ -28,7 +28,8 @@ export function InstallSetupNotice({ slug }: { slug: string | undefined }) {
       <ExclamationTriangleIcon className="mt-px size-4 shrink-0" />
       <span>
         <span className="font-medium">Finish setting up Orchly.</span>{' '}
-        {data.missing.map((m) => m.label).join(' and ')} {data.missing.length === 1 ? 'needs' : 'need'} a key.
+        {/* A label can hold "and" itself, so the sentence does not agree a verb with the count. */}
+        Add a key to turn on {data.missing.map((m) => m.label).join(' and ')}.
       </span>
     </Link>
   )

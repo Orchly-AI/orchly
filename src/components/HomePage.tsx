@@ -7,8 +7,27 @@ import { useHomeSummary } from './home/use-home-summary';
 import { HomeStats, type HomeStat } from './home/HomeStats';
 import { homeCardsSlot, homeHeroSlot } from './home/slots';
 
+/** The name a person gave at sign-up, first word only, with its first letter capitalised. */
+function firstName(meta: Record<string, unknown> | undefined): string {
+  const full = meta?.full_name ?? meta?.name;
+  const first = typeof full === 'string' ? full.trim().split(/\s+/)[0] : '';
+  return first ? first[0].toUpperCase() + first.slice(1) : '';
+}
+
+/** Tops Home where no ask box does (the community edition), so the page opens on something. */
+function Greeting({ firstName }: { firstName: string }) {
+  return (
+    <div className="pt-10">
+      <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+        {firstName ? `Hello, ${firstName}` : 'Hello'} <span aria-hidden>👋</span>
+      </h1>
+      <p className="mt-1 text-sm text-muted-foreground">Welcome to your Orchly dashboard.</p>
+    </div>
+  );
+}
+
 /**
- * Home: the assistant's ask box when present, the numbers strip, then any cards paid features add.
+ * Home: the assistant's ask box when present, or a greeting, the numbers strip, then any cards paid features add.
  * Sections are separated by space alone, so the gap between them is deliberately large.
  */
 export function HomePage() {
@@ -36,10 +55,12 @@ export function HomePage() {
     <div className="flex-1 bg-background p-8">
       {/* Capped so the stats and the ask box share one measure on wide screens. */}
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-10">
-        {homeHeroSlot.filled() && (
+        {homeHeroSlot.filled() ? (
           <div className="pt-10">
             <homeHeroSlot.Render />
           </div>
+        ) : (
+          <Greeting firstName={firstName(user.user_metadata)} />
         )}
 
         {/* A null value means the source is not connected: the cell offers to connect it. */}
