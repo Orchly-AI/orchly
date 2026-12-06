@@ -12,6 +12,8 @@ import { log } from '@/lib/log';
 import { rejectBots } from '@/lib/security/bot-check';
 import { runDiscovery, type DiscoveryRequest } from '@/lib/prompt-discovery';
 import { limitSpend } from '@/lib/rate-limit/spend';
+import { isCloud } from '@/lib/edition';
+import { aiSetupProblem } from '@/lib/ai/setup-problem';
 
 export const maxDuration = 180;
 
@@ -43,13 +45,15 @@ export const POST = route({ body: z.record(z.unknown()) }, async ({ body, db, wo
     brand: brand ? { name: str(brand.name, 120), domain: str(brand.domain, 200) } : undefined,
   };
 
-  const failure = 'Could not discover prompts. Try again in a moment.';
+  // A self-hosted install whose AI is out of credit or has a refused key says so: retrying cannot fix it.
+  const failure = (error: unknown) =>
+    (!isCloud && aiSetupProblem(error)) || 'Could not discover prompts. Try again in a moment.';
   if (body.stream !== true) {
     try {
       return await runDiscovery(db, request);
     } catch (error) {
       await log.child({ route: 'ai-visibility/discovery', workspace_id: workspaceId }).error('prompt discovery failed', error);
-      throw new RouteError(500, failure);
+      throw new RouteError(500, failure(error));
     }
   }
 
@@ -64,7 +68,7 @@ export const POST = route({ body: z.record(z.unknown()) }, async ({ body, db, wo
         send({ type: 'result', result });
       } catch (error) {
         await log.child({ route: 'ai-visibility/discovery', workspace_id: workspaceId }).error('prompt discovery failed', error);
-        send({ type: 'error', error: failure });
+        send({ type: 'error', error: failure(error) });
       } finally {
         controller.close();
       }
