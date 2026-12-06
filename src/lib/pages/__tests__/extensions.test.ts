@@ -6,6 +6,13 @@ import {
 } from '../extensions';
 import type { PageDetail } from '../detail';
 
+// A source a paid feature would register; declared here so the test needs no paid code.
+declare module '@/lib/pages/fields' {
+  interface SourceExtensions {
+    example: true;
+  }
+}
+
 const admin = {} as SupabaseClient;
 const ctx: WorkspaceContext = { host: 'example.com', sources: { ai: true, gsc: false, ga4: false }, pipeParams: {} };
 const input: PageDetailInput = {
@@ -51,13 +58,13 @@ describe('page detail enrichers', () => {
 describe('workspace context contributors', () => {
   it('folds contributions over the core context; the brand domain wins over a fallback', async () => {
     const parts = await loadContextContributions(admin, 'w1', [
-      { key: 'one', load: async () => ({ host: 'fallback.com', sources: { health: true }, pipeParams: { crawl_ids: '7' } }) },
+      { key: 'one', load: async () => ({ host: 'fallback.com', sources: { example: true }, pipeParams: { example_ids: '7' } }) },
       { key: 'two', load: async () => ({ pipeParams: { other: 'x' } }) },
     ]);
     expect(foldContextContributions(ctx, parts)).toEqual({
       host: 'example.com',
-      sources: { ai: true, gsc: false, ga4: false, health: true },
-      pipeParams: { crawl_ids: '7', other: 'x' },
+      sources: { ai: true, gsc: false, ga4: false, example: true },
+      pipeParams: { example_ids: '7', other: 'x' },
     });
     expect(foldContextContributions({ ...ctx, host: null }, parts).host).toBe('fallback.com');
   });

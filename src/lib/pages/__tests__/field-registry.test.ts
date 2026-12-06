@@ -2,6 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { CORE_METRICS, CORE_SOURCES, allMetrics, allSources, metricDef, sourceLabel, splitField, validFilter, validSort, type MetricDef } from '../fields';
 import { pageMetrics, pageSources } from '../field-registry';
 
+// A source a paid feature would register; declared here so the test needs no paid code.
+declare module '@/lib/pages/fields' {
+  interface SourceExtensions {
+    example: true;
+  }
+}
+
 describe('page metric registry', () => {
   it('lists core metrics first, then registered ones, in table order', () => {
     const keys = allMetrics().map((m) => m.key);
@@ -29,7 +36,7 @@ describe('page metric registry', () => {
 
   it('adds a registered source as a column group after the core ones', () => {
     const before = allSources().length;
-    const extra = { id: 'health' as const, label: 'Test source' };
+    const extra = { id: 'example' as const, label: 'Test source' };
     pageSources.register(extra);
     expect(allSources()).toHaveLength(before + 1);
     expect(allSources().at(-1)).toBe(extra);
