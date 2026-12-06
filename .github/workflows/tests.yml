@@ -1,0 +1,182 @@
+name: CI
+
+# The gates every change passes: types, lint, the unit suite, a production build, and an audit of
+# the runtime dependencies. None of it needs secrets or the network beyond npm, so it runs on every
+# pull request and every push to main. The one exception is optional: the Tinybird job's deploy check
+# runs only when the TINYBIRD_CI_TOKEN secret exists; its static check always runs.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Types, lint and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The type check needs more than Node's default heap for a project this size.
+    env:
+      NODE_OPTIONS: --max-old-space-size=6144
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Modules built from wordpress-plugin/ and node_modules (gitignored); `npm run build` makes its own.
+      - run: npm run generate
+      - run: npx tsc --noEmit -p tsconfig.json
+      - run: npm run lint
+      # Every file, route, table and variable a doc names must exist.
+      - run: npm run docs:check -- --strict
+      # No file that nothing imports (entry points are in knip.config.ts).
+      - run: npm run unused
+      - run: npx vitest run
+
+  build:
+    name: Production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Placeholders, not secrets. The build only needs these to exist: a few routes create a Supabase
+    # client at module load, and createClient refuses an empty key. Nothing is fetched at build time.
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder
+      SUPABASE_SERVICE_ROLE_KEY: placeholder
+      NEXT_TELEMETRY_DISABLED: 1
+      NODE_OPTIONS: --max-old-space-size=6144
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      # Runtime dependencies only, failing on critical advisories. Lower severities are reviewed by
+      # hand; failing on every moderate advisory would block unrelated changes.
+      - run: npm audit --omit=dev --audit-level=critical
+
+  tinybird:
+    name: Tinybird project
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Optional: a Tinybird token for the deploy check below. Without the secret (forks, or before the
+    # owner adds it) the job still runs the static check, which needs nothing.
+    env:
+      TINYBIRD_CI_TOKEN: ${{ secrets.TINYBIRD_CI_TOKEN }}
+      TINYBIRD_HOST: https://api.us-east.aws.tinybird.co
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      # Every endpoint has the dashboard_read token and a required workspace_id, every datasource the
+      # app appends to declares app_ingest, no pipe reads a datasource or pipe that is gone, every copy
+      # and materialization has a target. Node 24 runs the TypeScript directly; no npm install.
+      - run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tinybird/check-project.ts
+      # What only Tinybird can say: the project builds and would deploy against the live workspace.
+      # Read-only (--check creates nothing). Pinned to the CLI version the project is deployed with.
+      - if: env.TINYBIRD_CI_TOKEN != ''
+        uses: astral-sh/setup-uv@v6
+      - if: env.TINYBIRD_CI_TOKEN != ''
+        run: uv tool install tinybird==4.6.19
+      - if: env.TINYBIRD_CI_TOKEN != ''
+        working-directory: tinybird
+        run: tb --cloud --host "$TINYBIRD_HOST" --token "$TINYBIRD_CI_TOKEN" deploy --check
+
+  clickhouse:
+    name: ClickHouse backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Docker self-hosts run analytics on plain ClickHouse (docs/platform/analytics.md). This applies the
+    # generated schema to an empty server, ingests tests/clickhouse/fixtures.json through the adapter,
+    # runs every copy pipe, calls every endpoint with a few parameter sets and checks known answers,
+    # then runs saved-results SQL as the read-only results user. Its own job, so a failure here never
+    # holds up the others. Locally, against any server:
+    #   CLICKHOUSE_URL=http://localhost:8123 CLICKHOUSE_DATABASE=orchly_test npx vitest run --config vitest.clickhouse.config.mts
+    services:
+      clickhouse:
+        # Current LTS line.
+        image: clickhouse/clickhouse-server:26.8
+        ports:
+          - 8123:8123
+        env:
+          CLICKHOUSE_USER: orchly
+          CLICKHOUSE_PASSWORD: orchly-ci
+        options: >-
+          --ulimit nofile=262144:262144
+          --health-cmd "clickhouse-client --user orchly --password orchly-ci --query 'SELECT 1'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      CLICKHOUSE_URL: http://localhost:8123
+      CLICKHOUSE_USER: orchly
+      CLICKHOUSE_PASSWORD: orchly-ci
+      CLICKHOUSE_DATABASE: orchly_ci
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run --config vitest.clickhouse.config.mts
+
+  migrations:
+    name: Migrations replay
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Rebuilds the database from supabase/migrations alone and fails on the first migration that
+    # errors, so a migration that only works against production's current state is caught before it
+    # is applied. Goes through the Supabase CLI, not a bare supabase/postgres container: the bare
+    # image has no auth.uid()/auth.jwt() (the baseline's policies need them), no cron schema, and a
+    # storage stub that still depends on uuid-ossp; the CLI sets those up the way a Supabase project
+    # has them. CLI pinned to the version supabase/config.toml is written for.
+    #
+    # Locally (Docker running), from the repo root:
+    #   supabase db start            # starts only Postgres and applies every migration
+    #   supabase stop --no-backup    # throw it away
+    # To replay again on a running stack: supabase db reset --local
+    steps:
+      - uses: actions/checkout@v5
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.2.0
+      - run: supabase db start
+      - name: Every migration recorded
+        run: |
+          applied=$(docker exec supabase_db_orchly psql -U postgres -At -c "select count(*) from supabase_migrations.schema_migrations")
+          files=$(ls supabase/migrations/*.sql | wc -l)
+          echo "applied=$applied files=$files"
+          test "$applied" -eq "$files"
+      - name: Signed-in users reach only the reviewed SECURITY DEFINER functions
+        # A SECURITY DEFINER function runs with its owner's rights, so one a signed-in user can call
+        # is reachable from the browser with any session. Every such function must be in the
+        # reviewed list; anything else is granted to the service role only.
+        run: |
+          docker exec supabase_db_orchly psql -U postgres -qAt -c "set search_path = ''; select p.oid::regprocedure from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosecdef and has_function_privilege('authenticated', p.oid, 'EXECUTE') order by 1" > /tmp/definer.txt
+          extra=$(sort /tmp/definer.txt | comm -23 - <(sort scripts/db/signed-in-definer-functions.txt))
+          if [ -n "$extra" ]; then
+            echo "Signed-in users can call these SECURITY DEFINER functions, which are not in scripts/db/signed-in-definer-functions.txt:"
+            echo "$extra"
+            exit 1
+          fi

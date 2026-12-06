@@ -1,0 +1,65 @@
+name: Cloudflare Worker
+
+# Builds the Cloudflare Workers deploy (docs/platform/cloudflare.md) and fails when the Worker gets
+# close to Workers Paid's 64 MiB size limit, so a dependency that grows the bundle is caught here and
+# not on an install's first deploy. Placeholder env only: `wrangler deploy --dry-run` bundles without
+# an account and uploads nothing. A change to docs alone cannot move the size, so it skips.
+
+on:
+  pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - 'LICENSE'
+      - 'ee/LICENSE'
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - 'LICENSE'
+      - 'ee/LICENSE'
+
+concurrency:
+  group: cloudflare-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  worker:
+    name: Worker build and size
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder
+      SUPABASE_SERVICE_ROLE_KEY: placeholder
+      NEXT_TELEMETRY_DISABLED: 1
+      NODE_OPTIONS: --max-old-space-size=6144
+      # The limit is 64 MiB; failing at 60 leaves room to split before a deploy is refused.
+      MAX_WORKER_KIB: 61440
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      # Next's webpack cache: a warm one cuts most of the build. Keyed per commit, restored from the
+      # newest one for the same lockfile.
+      - uses: actions/cache@v5
+        with:
+          path: .next/cache
+          key: cf-next-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
+          restore-keys: cf-next-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+      - run: npm ci
+      - run: npm run cf:build
+      - name: Worker size
+        run: |
+          npx wrangler deploy --dry-run --outdir .wrangler-dry-run 2>&1 | tee dry-run.log
+          kib=$(sed -n 's/.*Total Upload: \([0-9.]*\) KiB.*/\1/p' dry-run.log | tail -1)
+          test -n "$kib" || { echo "::error::No 'Total Upload' line in wrangler's output"; exit 1; }
+          mib=$(awk -v k="$kib" 'BEGIN { printf "%.1f", k / 1024 }')
+          echo "Worker: ${mib} MiB uncompressed (limit 64 MiB, this check fails above $((MAX_WORKER_KIB / 1024)) MiB)" | tee -a "$GITHUB_STEP_SUMMARY"
+          if awk -v k="$kib" -v max="$MAX_WORKER_KIB" 'BEGIN { exit !(k > max) }'; then
+            echo "::error::The Worker is ${mib} MiB, over $((MAX_WORKER_KIB / 1024)) MiB. See 'If the bundle outgrows one Worker' in docs/platform/cloudflare.md."
+            exit 1
+          fi

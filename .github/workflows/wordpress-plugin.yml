@@ -1,0 +1,95 @@
+name: WordPress plugin
+
+on:
+  pull_request:
+    paths:
+      - 'wordpress-plugin/**'
+      - 'wordpress-plugin-dev/**'
+      - 'src/lib/wordpress/**'
+      - 'src/lib/ai-traffic/patterns.ts'
+      - '.github/workflows/wordpress-plugin.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'wordpress-plugin/**'
+      - 'wordpress-plugin-dev/**'
+      - 'src/lib/wordpress/**'
+      - 'src/lib/ai-traffic/patterns.ts'
+      - '.github/workflows/wordpress-plugin.yml'
+
+jobs:
+  syntax:
+    name: PHP ${{ matrix.php }} syntax
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['7.4', '8.0', '8.1', '8.2', '8.3', '8.4']
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - run: find wordpress-plugin -name '*.php' -print0 | xargs -0 -n1 php -l
+
+  standards:
+    name: Coding standards and static analysis
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: wordpress-plugin-dev
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+          coverage: none
+      - run: composer install --no-interaction --no-progress
+      - run: composer lint
+      - run: composer analyse
+
+  e2e:
+    name: End to end (${{ matrix.wordpress }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - wordpress: 'latest WordPress, PHP 8.3'
+            wp_image: 'wordpress:php8.3-apache'
+            cli_image: 'wordpress:cli-php8.3'
+          # The oldest WordPress tested. Current SEO plugin releases refuse to install on it, so the
+          # newest releases that support it are pinned.
+          - wordpress: 'WordPress 6.5, PHP 8.1'
+            wp_image: 'wordpress:6.5-php8.1-apache'
+            cli_image: 'wordpress:cli-php8.1'
+            plugin_versions: 'wordpress-seo=24.5 seo-by-rank-math=1.0.270 autodescription=5.1.4'
+    env:
+      ORCHLY_WP_IMAGE: ${{ matrix.wp_image }}
+      ORCHLY_CLI_IMAGE: ${{ matrix.cli_image }}
+      ORCHLY_PLUGIN_VERSIONS: ${{ matrix.plugin_versions }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: 'npm'
+      - run: npm ci
+      - run: bash wordpress-plugin-dev/docker.sh up
+      - run: npm run test:wordpress
+      - if: failure()
+        run: |
+          mkdir -p e2e-logs
+          docker logs orchly-wp-test-web > e2e-logs/apache.log 2>&1
+          bash wordpress-plugin-dev/docker.sh wp eval 'echo @file_get_contents(WP_CONTENT_DIR . "/debug.log");' > e2e-logs/debug.log 2>&1 || true
+          tail -100 e2e-logs/apache.log
+          tail -100 e2e-logs/debug.log
+      # The full logs: a failing test is usually long before the last hundred lines.
+      - if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: wordpress-e2e-logs-${{ strategy.job-index }}
+          path: e2e-logs/
+          retention-days: 7

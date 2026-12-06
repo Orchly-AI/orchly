@@ -1,0 +1,33 @@
+name: Publish create-orchly
+
+# Stages packages/create-orchly on npm when a tag create-orchly-v<version> is pushed (to the public
+# repository, which npm's trusted publishing names). No token is stored here. A staged version goes
+# live only when a maintainer approves it on npmjs.com with two-factor. The tag must match
+# package.json's version.
+
+on:
+  push:
+    tags: ['create-orchly-v*']
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/create-orchly
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Tag matches the version
+        run: test "create-orchly-v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+      - run: node bin/create-orchly.mjs --help
+      # Staged publishing arrived in npm 11.20.
+      - run: npm install -g npm@^11.20
+      - run: npm stage publish --provenance --access public

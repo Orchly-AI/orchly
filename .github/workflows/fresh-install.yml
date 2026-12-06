@@ -1,0 +1,84 @@
+name: Fresh install
+
+# Every night, installs Orchly on Docker the way a new self-hoster does: an empty Supabase (the CLI's
+# local stack), then `create-orchly` from this checkout, which writes docker/.env and applies the
+# schema and seed. The stack is then built from source and must report healthy, the first account
+# must become the install's owner, and a second signup must be refused. Runs only in a public
+# repository, where hosted runners are free.
+
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docker:
+    name: Docker, from empty
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      APP_URL: http://localhost:3000
+      # Browsers and the app container must use one Supabase address, so it cannot be localhost: the
+      # runner resolves this name to itself, and the container to the runner (compose override below).
+      SUPABASE_HOST: host.docker.internal
+      INSTALL: ${{ github.workspace }}/../install
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.2.0
+
+      - name: Empty Supabase
+        # Only the services an install talks to. The schema comes from the installer, not from here.
+        run: |
+          mv supabase/migrations supabase/seed.sql "$RUNNER_TEMP/"
+          supabase start -x studio,imgproxy,edge-runtime,logflare,vector,mailpit,postgres-meta
+          mv "$RUNNER_TEMP/migrations" "$RUNNER_TEMP/seed.sql" supabase/
+          echo "127.0.0.1 $SUPABASE_HOST" | sudo tee -a /etc/hosts
+          supabase status -o env | grep -E '^(ANON_KEY|SERVICE_ROLE_KEY)=' | sed 's/"//g' >> "$GITHUB_ENV"
+
+      - name: create-orchly
+        # The answers, in the order it asks: app URL, Supabase URL, anon key, service role key,
+        # connection string, Bright Data key and AI key (both skipped).
+        run: |
+          printf '%s\n' "$APP_URL" "http://$SUPABASE_HOST:54321" "$ANON_KEY" "$SERVICE_ROLE_KEY" \
+            "postgresql://postgres:postgres@127.0.0.1:54322/postgres" "" "" \
+            | CREATE_ORCHLY_REPO="$GITHUB_WORKSPACE" node packages/create-orchly/bin/create-orchly.mjs "$INSTALL" --no-start
+          test -f "$INSTALL/docker/.env"
+
+      - name: Start the stack
+        working-directory: ${{ env.INSTALL }}
+        run: |
+          printf 'services:\n  app:\n    extra_hosts:\n      - "%s:host-gateway"\n' "$SUPABASE_HOST" > "$RUNNER_TEMP/ci.yaml"
+          docker compose -f docker/compose.yaml -f docker/compose.build.yaml -f "$RUNNER_TEMP/ci.yaml" \
+            up -d --build --wait --wait-timeout 600
+
+      - name: Healthy, and serving pages
+        run: |
+          curl -fsS "$APP_URL/api/health" | tee /dev/stderr | grep -q '"status":"ok"'
+          curl -fsS -o /dev/null "$APP_URL/signin"
+
+      - name: First account owns the install; the second is refused
+        run: |
+          signup() {
+            curl -sS -o /dev/null -w '%{http_code}' "http://$SUPABASE_HOST:54321/auth/v1/signup" \
+              -H "apikey: $ANON_KEY" -H 'Content-Type: application/json' \
+              -d "{\"email\":\"$1@example.com\",\"password\":\"Fresh-install-$RANDOM-check\"}"
+          }
+          test "$(signup owner)" = 200
+          owner=$(docker exec supabase_db_orchly psql -U postgres -At -c \
+            "select u.email from public.instance_settings s join auth.users u on u.id = s.owner_user_id")
+          test "$owner" = owner@example.com
+          test "$(signup second)" != 200
+
+      - name: Logs
+        if: failure()
+        working-directory: ${{ env.INSTALL }}
+        run: docker compose -f docker/compose.yaml logs --no-color --tail 200
