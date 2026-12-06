@@ -7,6 +7,7 @@ import { endpoints } from './registry';
 import { defaultCost, type Endpoint } from './define';
 import { API_SCOPES, SCOPE_LABELS } from './scopes';
 import { ERROR_STATUS } from './errors';
+import { isCloud } from '@/lib/edition';
 
 type Json = Record<string, unknown>;
 /** The parts of a generated JSON Schema object the document reads. */
@@ -90,7 +91,9 @@ export function openApiDocument(): Json {
         'pick the workspace with `X-Workspace-Id`. Responses are `{ data, meta? }`; errors are `{ error: { code, message, details?, request_id } }`. ' +
         'Rate limits are per organization and shown in RateLimit-* headers; writes accept Idempotency-Key.',
     },
-    servers: [{ url: 'https://api.orchly.ai' }],
+    // A self-hosted install serves the API under the app (<origin>/api/v1); the relative URL resolves
+    // against wherever this document was fetched from.
+    servers: [{ url: isCloud ? 'https://api.orchly.ai' : '/api' }],
     tags: [...new Set(endpoints().map((e) => e.tag))].map((name) => ({ name })),
     paths,
     components: {

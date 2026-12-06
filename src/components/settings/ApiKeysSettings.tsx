@@ -25,6 +25,7 @@ import { DialogBody,
 } from '@/components/ui/dialog';
 import { toast } from '@/components/ui/toast'
 import { API_SCOPES, SCOPE_LABELS, type ApiScope } from '@/lib/api/scopes';
+import { isCloud } from '@/lib/edition';
 import { publicEnv } from '@/lib/public-env';
 
 interface ApiKeyRow {
@@ -80,11 +81,12 @@ export const ApiKeysSettings: React.FC<{ workspaceId?: string }> = ({ workspaceI
 
   const confirm = useConfirm();
 
-  // The public MCP endpoint. Prod lives on the api subdomain (api.orchly.ai/mcp); local dev is served
-  // app-relative (localhost:3000/api/mcp). NEXT_PUBLIC_API_BASE_URL overrides it (a self-hosted install's own API host).
+  // The public API and MCP base. Orchly Cloud serves them on its api subdomain (api.orchly.ai/mcp);
+  // a self-hosted install and local dev serve them under the app itself (<origin>/api/mcp).
+  // NEXT_PUBLIC_API_BASE_URL overrides it (a self-hosted install with its own API host).
   const isLocal = typeof window !== 'undefined' && /^(localhost|127\.0\.0\.1)/.test(window.location.hostname);
   const apiBase = publicEnv().apiBaseUrl?.replace(/\/$/, '')
-    || (isLocal ? `${window.location.origin}/api` : 'https://api.orchly.ai');
+    || (isCloud && !isLocal ? 'https://api.orchly.ai' : `${typeof window !== 'undefined' ? window.location.origin : ''}/api`);
   const mcpUrl = `${apiBase}/mcp`;
 
   const load = useCallback(async () => {
@@ -394,8 +396,16 @@ const McpSection: React.FC<{ mcpUrl: string; hasKeys: boolean; onCreateKey: () =
             <TabsTrigger value="cursor">Cursor</TabsTrigger>
           </TabsList>
           {(['claude', 'chatgpt'] as const).map((c) => (
-            <TabsContent key={c} value={c}>
+            <TabsContent key={c} value={c} className="flex flex-col gap-3">
               <Steps steps={OAUTH_STEPS[c]} />
+              {/* Signing in goes through this install's Supabase, whose OAuth server starts switched off. */}
+              {!isCloud && (
+                <p className="text-sm text-foreground-secondary">
+                  On a self-hosted install, signing in needs Supabase&apos;s OAuth server once: in your Supabase project,
+                  open Authentication, then OAuth Server, turn on Enable the Supabase OAuth Server, set the authorization
+                  path to /oauth/consent and allow dynamic client registration. Claude Code and Cursor work with an API key without it.
+                </p>
+              )}
             </TabsContent>
           ))}
           <TabsContent value="claude-code" className="flex flex-col gap-3">
