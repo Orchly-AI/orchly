@@ -26,9 +26,10 @@ Bindings:
 |---|---|---|
 | `ASSETS` | Static assets | `/_next/static`, `public/` |
 | `NEXT_INC_CACHE_R2_BUCKET` | R2 bucket `orchly-opennext-cache` | Next's incremental cache (the app is dynamic; this holds `fetch` responses cached with `revalidate`) |
-| `WORKER_SELF_REFERENCE` | Service (itself) | OpenNext cache revalidation |
 | `IMAGES` | Images | `next/image` optimization |
 | `BROWSER` | Browser Rendering | Report PDFs (`src/lib/reports/pdf.ts`) |
+
+There is no `WORKER_SELF_REFERENCE` binding. OpenNext uses it only for the pages router's `res.revalidate()` and its revalidation queues, which Orchly does not use, and a binding names a fixed Worker while the Deploy button names the Worker after the project the user picks.
 
 ## Measured
 
